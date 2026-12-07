@@ -9,6 +9,16 @@
 
 </div>
 
+## Problem statement
+
+Early-stage founders have business data in spreadsheets but no analyst to turn it into decisions. Generic BI
+tools need set-up time and still leave the "so what?" to the founder.
+
+## Solution
+
+Upload a CSV and FounderLens shows a dataset overview and charts right away, then asks Gemini for plain-English
+insights, risks and recommended actions based on a summary of the data.
+
 ## ✨ Highlights
 
 - Upload a business CSV: dataset overview and charts
@@ -31,6 +41,29 @@ streamlit run app.py
 
 Without `GOOGLE_API_KEY` the dataset overview still works; the AI analysis asks for the key.
 
+## Architecture
+
+```
+CSV upload (Streamlit) -> pandas profile (shape, types, missing values, stats) -> Plotly charts
+  -> summary + prompt (prompts.py) -> Gemini -> insights, risks, actions
+```
+
+## Tech stack
+
+Python, Streamlit, pandas, NumPy, Plotly, Matplotlib, Google Gemini API.
+
+## Results
+
+An overview and charts for any CSV in seconds, and an AI-written action list when a Gemini key is set.
+
+## Limitations and future work
+
+- Gemini sees a summary, not every row, so insights stay high level.
+- No saved reports; add PDF export and comparison between uploads.
+
+
 ---
 
 <div align="center"><sub>Built by <a href="https://github.com/Mokshitsharma">Mokshit Sharma</a> · <a href="https://mokshitsharma27.vercel.app/">Portfolio</a> · <a href="https://www.linkedin.com/in/mokshit-sharma-75b5ab305">LinkedIn</a></sub></div>
+
+<!-- 8-layer -->
