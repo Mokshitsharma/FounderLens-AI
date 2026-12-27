@@ -9,6 +9,12 @@
 
 </div>
 
+<!-- headline -->
+- Any CSV to charts and an AI-written action list in seconds
+
+[**Research notes**](docs/RESEARCH_NOTES.md)
+<!-- /headline -->
+
 ## Problem statement
 
 Early-stage founders have business data in spreadsheets but no analyst to turn it into decisions. Generic BI
@@ -55,12 +61,6 @@ Python, Streamlit, pandas, NumPy, Plotly, Matplotlib, Google Gemini API.
 ## Results
 
 An overview and charts for any CSV in seconds, and an AI-written action list when a Gemini key is set.
-
-## Limitations and future work
-
-- Gemini sees a summary, not every row, so insights stay high level.
-- No saved reports; add PDF export and comparison between uploads.
-
 
 ---
 
