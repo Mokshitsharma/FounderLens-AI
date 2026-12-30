@@ -10,7 +10,8 @@
 </div>
 
 <!-- headline -->
-- Any CSV to charts and an AI-written action list in seconds
+- Any CSV to trends, risks and an action list in seconds, with or without an AI key
+- PDF report, comparison with an earlier file, and **13** automated tests
 
 [**Research notes**](docs/RESEARCH_NOTES.md)
 <!-- /headline -->
@@ -22,45 +23,39 @@ tools need set-up time and still leave the "so what?" to the founder.
 
 ## Solution
 
-Upload a CSV and FounderLens shows a dataset overview and charts right away, then asks Gemini for plain-English
-insights, risks and recommended actions based on a summary of the data.
+Upload a CSV and FounderLens finds the main measure, the date and the groups by itself, then tells the founder what is
+happening, what is risky and what to do next. A Gemini key adds a written explanation; nothing depends on it.
 
 ## ✨ Highlights
 
-- Upload a business CSV: dataset overview and charts
-- Gemini-written insights, risks and recommended actions
-- The overview works without an API key
-
-<!-- body -->
-An AI data analyst for founders. Upload a business CSV to see a dataset overview and charts, then get
-Gemini-written insights, risks and recommended actions.
-
-Built with Streamlit, pandas, Plotly and the Gemini API.
+- **Reads real files**: ₹1,20,000, (300), 25/04/2026, semicolons and Windows encoding are all understood
+- **Finds**: month-on-month change, best month, share of the top product or customer, linked measures, unusual rows,
+  empty fields and repeated rows, each with an action
+- **Avoids false alarms**: a month that is not over yet is not reported as a fall
+- **Explains with Gemini**, which gets only totals, group names and findings, never your rows
+- **PDF report** and a side-by-side comparison with an earlier file
 
 ## Run
 
 ```bash
 pip install -r requirements.txt
-set GOOGLE_API_KEY=your-key        # macOS/Linux: export GOOGLE_API_KEY=your-key
 streamlit run app.py
 ```
 
-Without `GOOGLE_API_KEY` the dataset overview still works; the AI analysis asks for the key.
+Switch on "Use the sample store data" to try it. For Gemini, set `GOOGLE_API_KEY` first (and `GEMINI_MODEL` to choose
+a model). Tests: `pip install -r requirements-dev.txt && pytest`.
 
 ## Architecture
 
 ```
-CSV upload (Streamlit) -> pandas profile (shape, types, missing values, stats) -> Plotly charts
-  -> summary + prompt (prompts.py) -> Gemini -> insights, risks, actions
+CSV -> analysis.py: repair numbers and dates -> find measure, date, groups -> findings and actions
+    -> app.py: charts, comparison           -> pdf_report.py: one PDF
+    -> ai.py: summary only -> Gemini -> checked JSON (falls back to the built-in findings)
 ```
 
 ## Tech stack
 
-Python, Streamlit, pandas, NumPy, Plotly, Matplotlib, Google Gemini API.
-
-## Results
-
-An overview and charts for any CSV in seconds, and an AI-written action list when a Gemini key is set.
+Python, Streamlit, pandas, Plotly, Matplotlib, ReportLab, Pydantic, Google Gemini API, pytest.
 
 ---
 

@@ -1,130 +1,84 @@
-import streamlit as st
-import pandas as pd
-import numpy as np
-import plotly.express as px
-import google.generativeai as genai
-import json
 import os
+from pathlib import Path
 
-from prompts import analyst_prompt
+import plotly.express as px
+import streamlit as st
 
-# ------------------ PAGE CONFIG ------------------
-st.set_page_config(
-    page_title="FounderLens AI",
-    page_icon="📊",
-    layout="wide"
-)
+import ai
+import analysis
+import pdf_report
 
-# ------------------ STYLING ------------------
-st.markdown("""
-<style>
-.main {background-color: #f9fafb;}
-h1, h2, h3 {color: #111827;}
-div[data-testid="stMetric"] {
-    background-color: #ffffff;
-    padding: 15px;
-    border-radius: 10px;
-    box-shadow: 0px 2px 8px rgba(0,0,0,0.05);
-}
-</style>
-""", unsafe_allow_html=True)
+SAMPLE = Path(__file__).parent / "samples" / "store_sales.csv"
 
-# ------------------ HEADER ------------------
-st.title("📊 FounderLens AI")
-st.subheader("Your AI Data Analyst for Smart Business Decisions")
+st.set_page_config(page_title="FounderLens AI", page_icon="🔎", layout="wide")
+st.title("FounderLens AI")
+st.write("Upload your business data and see what is happening, what is risky and what to do next.")
 
-st.markdown(
-    "> Upload your business data and get **clear insights, risks, and actions** — no analyst needed."
-)
+left, right = st.columns(2)
+upload = left.file_uploader("Your CSV file", type="csv")
+earlier = right.file_uploader("An earlier file to compare with (optional)", type="csv")
+use_sample = left.toggle("Use the sample store data", value=False, disabled=upload is not None)
 
-# ------------------ GEMINI SETUP ------------------
-genai.configure(api_key=os.getenv("GOOGLE_API_KEY"))
-model = genai.GenerativeModel("gemini-3-pro")
 
-# ------------------ FILE UPLOAD ------------------
-uploaded_file = st.file_uploader(
-    "📂 Upload your CSV file",
-    type=["csv"]
-)
+@st.cache_data(show_spinner="Reading the file")
+def read(data: bytes):
+    return analysis.read_csv(data)
 
-if uploaded_file:
-    df = pd.read_csv(uploaded_file)
 
-    # ------------------ DATA PREVIEW ------------------
-    st.markdown("## 🔍 Dataset Overview")
-    col1, col2, col3 = st.columns(3)
+if upload is None and not use_sample:
+    st.info("Upload a CSV, or switch on the sample data.")
+    st.stop()
 
-    col1.metric("Rows", df.shape[0])
-    col2.metric("Columns", df.shape[1])
-    col3.metric("Missing Cells", int(df.isnull().sum().sum()))
+name = upload.name if upload else SAMPLE.name
+try:
+    df = read(upload.getvalue() if upload else SAMPLE.read_bytes())
+    old = read(earlier.getvalue()) if earlier else None
+except ValueError as error:
+    st.error(str(error))
+    st.stop()
+report = analysis.analyse(df)
 
-    st.dataframe(df.head(), use_container_width=True)
+for column, (label, value) in zip(st.columns(4), (
+    ("Rows", report.rows), ("Columns", report.columns), ("Empty cells", report.missing), ("Repeated rows", report.duplicates))):
+    column.metric(label, f"{value:,}")
 
-    # ------------------ DATA SUMMARY ------------------
-    summary = {
-        "rows": df.shape[0],
-        "columns": df.shape[1],
-        "column_names": list(df.columns),
-        "missing_values": df.isnull().sum().to_dict(),
-        "numeric_summary": df.describe().to_dict()
-    }
+if report.monthly is not None or report.breakdown is not None:
+    a, b = st.columns(2)
+    if report.monthly is not None:
+        a.plotly_chart(px.line(report.monthly, markers=True, title=f"{report.main} by month").update_layout(showlegend=False, xaxis_title=None, yaxis_title=None))
+    if report.breakdown is not None:
+        top = report.breakdown.head(10)[::-1]
+        b.plotly_chart(px.bar(x=top.values, y=top.index.astype(str), orientation="h", title=f"{report.main} by {report.breakdown.index.name}").update_layout(xaxis_title=None, yaxis_title=None))
 
-    # ------------------ VISUALIZATION ------------------
-    st.markdown("## 📈 Quick Visual Insights")
+# The offline findings always show. Gemini's version replaces them when the founder asks for it.
+key = f"insights-{hash(upload.getvalue() if upload else 'sample')}"
+trends, risks, actions = report.of("trend"), report.of("risk"), report.actions
+if os.getenv("GOOGLE_API_KEY"):
+    if st.button("Explain with Gemini", help="Sends a summary (totals, group names and findings), never your rows"):
+        with st.spinner("Asking Gemini"):
+            try:
+                st.session_state[key] = ai.explain(report)
+            except Exception:
+                st.warning("Gemini did not answer, so these are the built-in findings.")
+else:
+    st.caption("Set GOOGLE_API_KEY to also get an explanation written by Gemini.")
+if key in st.session_state:
+    written = st.session_state[key]
+    trends, risks, actions = written.trends, written.risks, written.actions
 
-    numeric_cols = df.select_dtypes(include=np.number).columns.tolist()
+for column, (title, lines) in zip(st.columns(3), (("What is happening", trends), ("Risks", risks), ("What to do next", actions))):
+    column.subheader(title)
+    for line in lines or ["Nothing stands out in this data."]:
+        column.markdown("- " + line.replace("$", r"\$"))
 
-    if numeric_cols:
-        selected_col = st.selectbox(
-            "Select a numeric column to visualize",
-            numeric_cols
-        )
+st.download_button("Download the PDF report", pdf_report.build(name, report, trends, risks, actions), "founderlens-report.pdf", "application/pdf")
 
-        fig = px.histogram(
-            df,
-            x=selected_col,
-            title=f"Distribution of {selected_col}",
-            template="simple_white"
-        )
-        st.plotly_chart(fig, use_container_width=True)
+if old is not None:
+    st.subheader("Compared with the earlier file")
+    st.dataframe(analysis.compare(old, df), hide_index=True)
 
-    # ------------------ GEMINI ANALYSIS ------------------
-    st.markdown("## 🧠 AI Business Analysis")
-
-    if st.button("🚀 Analyze My Business Data"):
-        if not os.getenv("GOOGLE_API_KEY"):
-            st.warning("Set GOOGLE_API_KEY to get AI insights.")
-            st.stop()
-        with st.spinner("Gemini is analyzing your data..."):
-            prompt = analyst_prompt(summary)
-            response = model.generate_content(prompt)
-
-        try:
-            insights = json.loads(response.text)
-
-            # ------------------ RESULTS ------------------
-            colA, colB = st.columns(2)
-
-            with colA:
-                st.markdown("### 📊 Key Trends")
-                for trend in insights["trends"]:
-                    st.success(trend)
-
-            with colB:
-                st.markdown("### ⚠️ Risks & Anomalies")
-                for issue in insights["anomalies"]:
-                    st.warning(issue)
-
-            st.markdown("### 🚀 Recommended Actions")
-            for rec in insights["recommendations"]:
-                st.info(rec)
-
-        except Exception as e:
-            st.error("Something went wrong while analyzing. Try another dataset.")
-            st.code(response.text)
-
-# ------------------ FOOTER ------------------
-st.markdown("---")
-st.markdown(
-    "Built with ❤️ using **Gemini 3 Pro** | Designed for founders, not analysts"
-)
+with st.expander("Look at the data"):
+    st.dataframe(df.head(200))
+    if report.measures:
+        chosen = st.selectbox("Distribution of", report.measures)
+        st.plotly_chart(px.histogram(df, x=chosen))

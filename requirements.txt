@@ -1,6 +1,8 @@
-streamlit
-pandas
+streamlit>=1.40
+pandas>=2.2
 numpy
-matplotlib
 plotly
-google-generativeai
+matplotlib
+reportlab
+google-genai>=1.0
+pydantic>=2

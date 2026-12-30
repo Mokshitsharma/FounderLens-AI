@@ -1,6 +1,7 @@
 __pycache__/
 .env
-1.py
+.pytest_cache/
+.venv/
 
 # private working notes
 brain/
